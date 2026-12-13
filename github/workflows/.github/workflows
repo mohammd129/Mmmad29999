@@ -1,0 +1,40 @@
+ name: Check Digikala Stock
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check product and notify Telegram
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+        run: |
+          python3 -c '
+          import os, requests
+
+          url = "https://api.digikala.com/v2/product/20955908/"
+          headers = {"User-Agent": "Mozilla/5.0"}
+          r = requests.get(url, headers=headers, timeout=15).json()
+          product = r.get("data", {}).get("product", {})
+          status = product.get("status")
+          variants = product.get("variants", [])
+          title = product.get("title_fa", "روغن موتور پارس ارس 20W50")
+
+          if status == "marketable" and len(variants) > 0:
+              raw_price = variants[0].get("price", {}).get("selling_price")
+              price_str = f"\nقیمت: {raw_price // 10:,} تومان" if raw_price else ""
+              msg = f"موجود شد!\n{title}{price_str}"
+              bot_token = os.environ.get("BOT_TOKEN", "")
+              chat_id = os.environ.get("CHAT_ID", "")
+              if bot_token and chat_id:
+                  requests.post(
+                      f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                      json={"chat_id": chat_id, "text": msg},
+                      timeout=15,
+                  )
+          '
